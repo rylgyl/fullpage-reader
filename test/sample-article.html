@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sample Cluttered Article — FullPage Reader Test</title>
+  <style>
+    body {
+      margin: 0;
+      background: #faf9f6;
+      color: #222222;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 20px;
+      line-height: 1.7;
+    }
+
+    .site-header {
+      background: #111;
+      color: #fff;
+      padding: 16px 24px;
+      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .test-trigger {
+      background: #2563eb;
+      color: #fff;
+      border: 0;
+      border-radius: 999px;
+      padding: 8px 16px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .top-ad-banner {
+      background: #ffe8a3;
+      border: 2px dashed #c99700;
+      text-align: center;
+      padding: 20px;
+      margin: 16px auto;
+      max-width: 900px;
+      font-family: sans-serif;
+      font-size: 15px;
+    }
+
+    .page-grid {
+      display: grid;
+      grid-template-columns: 220px 520px 260px;
+      gap: 28px;
+      max-width: 1080px;
+      margin: 24px auto;
+      padding: 0 20px;
+    }
+
+    aside.sidebar {
+      background: #eceae4;
+      padding: 16px;
+      border-radius: 8px;
+      font-family: sans-serif;
+      font-size: 14px;
+      height: fit-content;
+    }
+
+    article.story-body {
+      background: #ffffff;
+      padding: 28px;
+      border-radius: 8px;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+    }
+
+    article.story-body h1 {
+      font-family: "Palatino Linotype", Palatino, Georgia, serif;
+      font-size: 36px;
+      line-height: 1.2;
+      margin-top: 0;
+    }
+
+    article.story-body h2 {
+      font-family: "Palatino Linotype", Palatino, Georgia, serif;
+      font-size: 26px;
+    }
+
+    article.story-body a {
+      color: #9a3412;
+    }
+
+    .inline-ad-slot {
+      background: #fee2e2;
+      border: 2px dashed #dc2626;
+      padding: 18px;
+      margin: 24px 0;
+      text-align: center;
+      font-family: sans-serif;
+      font-size: 14px;
+    }
+
+    .newsletter-signup {
+      background: #e0f2fe;
+      padding: 18px;
+      margin: 24px 0;
+      border-radius: 8px;
+      font-family: sans-serif;
+      font-size: 15px;
+    }
+
+    figure {
+      margin: 24px 0;
+    }
+
+    figure img {
+      max-width: 100%;
+      border-radius: 6px;
+    }
+
+    figcaption {
+      font-size: 15px;
+      color: #555;
+      margin-top: 8px;
+    }
+  </style>
+</head>
+<body>
+  <header class="site-header">
+    <strong>The Cluttered Daily</strong>
+    <button class="test-trigger" id="run-reader-test">Toggle FullPage Reader</button>
+  </header>
+
+  <div class="top-ad-banner" data-ad-slot="top-leaderboard">
+    ADVERTISEMENT — Buy 100 Widgets Today!
+  </div>
+
+  <div class="page-grid">
+    <aside class="sidebar">
+      <h3>Trending Now</h3>
+      <ul>
+        <li>10 Clickbait Headlines You Won't Believe</li>
+        <li>Sponsored Partner Offers</li>
+      </ul>
+    </aside>
+
+    <article class="story-body">
+      <h1>How Typography Shapes Online Reading Comfort</h1>
+      <p>
+        Many modern websites spend significant effort choosing a distinct editorial
+        typeface and comfortable body size, yet surround the actual article with
+        narrow columns, sticky banners, and distracting ad units. When you activate
+        <strong>FullPage Reader</strong>, this narrow 520px column should expand to
+        fill the entire page width while keeping Georgia at 20px and Palatino headings.
+      </p>
+
+      <div class="inline-ad-slot" id="div-gpt-ad-12345">
+        <span>Advertisement</span>
+        <p>This inline ad unit should be completely removed in Reader View.</p>
+      </div>
+
+      <figure>
+        <img
+          src="data:image/svg+xml;utf8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1200' height='480' viewBox='0 0 1200 480'%3E%3Crect width='1200' height='480' fill='%231e3a5f'/%3E%3Ccircle cx='280' cy='240' r='130' fill='%2338bdf8' opacity='0.85'/%3E%3Crect x='460' y='130' width='580' height='44' rx='10' fill='%23ffffff'/%3E%3Crect x='460' y='204' width='500' height='30' rx='8' fill='%23cbd5e1'/%3E%3Crect x='460' y='258' width='420' height='30' rx='8' fill='%2394a3b8'/%3E%3C/svg%3E"
+          alt="Sample article diagram"
+        />
+        <figcaption>Figure 1: Images and captions are preserved and scale cleanly across the page.</figcaption>
+      </figure>
+
+      <h2>Preserving Visual Context Without the Noise</h2>
+      <p>
+        Unlike standard reader modes that override the site's typography with a
+        generic system font, this extension reads the computed styles from the
+        article itself. Links like <a href="#example">this styled reference</a>
+        retain the site's accent color, and quotes remain cleanly formatted.
+      </p>
+
+      <blockquote>
+        <p>Good reader tools remove distractions without erasing the personality of the publication.</p>
+      </blockquote>
+
+      <div class="newsletter-signup">
+        <strong>Subscribe to our daily newsletter!</strong>
+        <form>
+          <input type="email" placeholder="you@example.com" />
+          <button type="submit">Join Now</button>
+        </form>
+      </div>
+
+      <p>
+        Finally, pressing <code>Esc</code> or clicking the Chrome toolbar button
+        again restores the original page immediately with zero data loss.
+      </p>
+    </article>
+
+    <aside class="sidebar">
+      <h3>Sponsored</h3>
+      <div class="ad-box">Right-rail skyscraper ad</div>
+    </aside>
+  </div>
+
+  <script>
+    document.getElementById("run-reader-test").addEventListener("click", () => {
+      const script = document.createElement("script");
+      script.src = "../reader.js?t=" + Date.now();
+      document.body.appendChild(script);
+    });
+  </script>
+</body>
+</html>
