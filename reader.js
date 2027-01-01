@@ -46,7 +46,7 @@
     /(^|[\s_-])(ad|ads|adv|advert|advertisement|adslot|adunit|adbox|adwrap|adbanner|adcontainer|adsense|adsbygoogle|dfp|gpt|doubleclick|taboola|outbrain|mgid|revcontent|sponsor|sponsored|promo|promoted|promotion|commercial|banner-ad|native-ad|billboard|leaderboard|skyscraper|interstitial|outstream|preroll|midroll)($|[\s_-])/i;
 
   const CLUTTER_TOKEN_REGEX =
-    /(^|[\s_-])(sidebar|rail|related|recommended|more-stories|recirc|recirculation|newsletter|subscribe|subscription|signup|sign-up|social|share|sharing|follow-us|comments|comment-section|disqus|breadcrumb|breadcrumbs|cookie|consent|paywall|popup|modal|overlay|sticky-bar|floating-bar|toolbar|navbar|nav-bar|masthead|site-header|site-footer|footer-nav|trending|most-read|popular-posts|author-promo|toc-sidebar)($|[\s_-])/i;
+    /(^|[\s_-])(sidebar|rail|related|recommended|more-stories|recirc|recirculation|newsletter|subscribe|subscription|signup|sign-up|social|share|sharing|follow-us|comments|comment-section|disqus|breadcrumb|breadcrumbs|cookie|consent|paywall|popup|modal|overlay|sticky-bar|floating-bar|toolbar|navbar|nav-bar|masthead|site-header|site-footer|footer-nav|trending|most-read|popular-posts|author-promo|toc-sidebar|pagination|adjacent|post-navigation|entry-navigation|article-links|read-next|next-post|prev-post|previous-post)($|[\s_-])/i;
 
   const AD_IFRAME_SRC_REGEX =
     /(doubleclick\.net|googlesyndication\.com|googleadservices\.com|adnxs\.com|amazon-adsystem\.com|taboola\.com|outbrain\.com|criteo\.|pubmatic\.|rubiconproject\.|openx\.|casalemedia\.|moatads\.|adsafeprotected\.|quantserve\.|scorecardresearch\.|mgid\.com|revcontent\.com|adservice\.|\/ads\/|\/adserver\/)/i;
@@ -83,6 +83,7 @@
     "[role='navigation']",
     "[role='banner']",
     "[role='contentinfo']",
+    "[hidden]",
     ".adsbygoogle",
     ".taboola",
     ".outbrain"
@@ -223,6 +224,9 @@
       ".story-body",
       ".post-body",
       ".markdown-body",
+      ".article",
+      ".post",
+      ".hentry",
       "main",
       "[role='main']"
     ];
@@ -259,7 +263,83 @@
       }
     }
 
-    return bestEl || document.body;
+    return refineArticleRoot(bestEl || document.body);
+  }
+
+  function meaningfulParagraphTextLength(el) {
+    let total = 0;
+    el.querySelectorAll("p").forEach((p) => {
+      const text = (p.textContent || "").trim();
+      if (text.length >= 30) total += text.length;
+    });
+    return total;
+  }
+
+  function findArticleHeading() {
+    return document.querySelector("article h1, main h1, h1");
+  }
+
+  function refineArticleRoot(bestEl) {
+    const h1 = findArticleHeading();
+    let root = bestEl || document.body;
+    const rootTag = root.tagName ? root.tagName.toLowerCase() : "";
+
+    // If scoring landed on a broad page shell, prefer a tighter article wrapper
+    // that still holds the headline and nearly all of the body text.
+    if (
+      root === document.body ||
+      rootTag === "main" ||
+      root.getAttribute("role") === "main"
+    ) {
+      const rootLen = meaningfulParagraphTextLength(root);
+      let bestShell = null;
+      let bestShellLen = 0;
+      root
+        .querySelectorAll(
+          "article, [role='article'], .article, .post, .hentry, .entry, .story"
+        )
+        .forEach((shell) => {
+          if (shell === root || isHiddenElement(shell)) return;
+          const len = meaningfulParagraphTextLength(shell);
+          if (rootLen > 0 && len < rootLen * 0.75) return;
+          if (h1 && root.contains(h1) && !shell.contains(h1)) return;
+          if (
+            !bestShell ||
+            len > bestShellLen + 40 ||
+            (Math.abs(len - bestShellLen) <= 40 &&
+              (shell.textContent || "").length <
+                (bestShell.textContent || "").length)
+          ) {
+            bestShell = shell;
+            bestShellLen = len;
+          }
+        });
+      if (bestShell) root = bestShell;
+    }
+
+    // Body-only containers often omit a sibling header with the title, byline,
+    // date, and hero image. Expand to the nearest wrapper that includes both.
+    if (h1 && !root.contains(h1)) {
+      let ancestor = root.parentElement;
+      while (
+        ancestor &&
+        ancestor !== document.body &&
+        ancestor !== document.documentElement
+      ) {
+        if (ancestor.contains(h1) && ancestor.contains(root)) {
+          const extra =
+            (ancestor.textContent || "").trim().length -
+            (root.textContent || "").trim().length;
+          if (extra < 2500 && getLinkDensity(ancestor) < 0.45) {
+            root = ancestor;
+            break;
+          }
+        }
+        ancestor = ancestor.parentElement;
+      }
+    }
+
+    return root;
   }
 
   // ---------------------------------------------------------------------------
@@ -387,8 +467,203 @@
     "p", "span", "strong", "b", "em", "i", "u", "s", "del", "ins", "mark",
     "small", "sub", "sup", "a", "h1", "h2", "h3", "h4", "h5", "h6",
     "blockquote", "figcaption", "li", "dt", "dd", "th", "td", "code", "pre",
-    "cite", "q", "abbr", "time"
+    "cite", "q", "abbr", "time", "div", "header", "section", "figure"
   ]);
+
+  let capturedDropCapCss = [];
+
+  function walkPairedElements(origNode, cloneNode, visit) {
+    if (
+      !origNode ||
+      !cloneNode ||
+      origNode.nodeType !== Node.ELEMENT_NODE ||
+      cloneNode.nodeType !== Node.ELEMENT_NODE
+    ) {
+      return;
+    }
+    visit(origNode, cloneNode);
+    const origChildren = origNode.children;
+    const cloneChildren = cloneNode.children;
+    const len = Math.min(origChildren.length, cloneChildren.length);
+    for (let i = 0; i < len; i++) {
+      walkPairedElements(origChildren[i], cloneChildren[i], visit);
+    }
+  }
+
+  function isDecorativeRuleElement(orig) {
+    if (!orig || orig.nodeType !== Node.ELEMENT_NODE) return false;
+    if ((orig.textContent || "").trim()) return false;
+    if (orig.querySelector("img, picture, svg, video, iframe, canvas")) return false;
+    try {
+      const rect = orig.getBoundingClientRect();
+      if (rect.width < 40 || rect.height <= 0 || rect.height > 8) return false;
+      const cs = window.getComputedStyle(orig);
+      const bg = cs.backgroundColor;
+      const borderTop = parseFloat(cs.borderTopWidth) || 0;
+      const borderBottom = parseFloat(cs.borderBottomWidth) || 0;
+      return !isTransparentColor(bg) || borderTop > 0 || borderBottom > 0;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function ruleColorFromStyle(cs) {
+    if (!isTransparentColor(cs.backgroundColor)) return cs.backgroundColor;
+    if ((parseFloat(cs.borderTopWidth) || 0) > 0) return cs.borderTopColor;
+    if ((parseFloat(cs.borderBottomWidth) || 0) > 0) return cs.borderBottomColor;
+    return "rgba(0, 0, 0, 0.12)";
+  }
+
+  function preserveCenteredIconWrappers(origRoot, cloneRoot) {
+    walkPairedElements(origRoot, cloneRoot, (orig, clone) => {
+      if ((orig.textContent || "").trim()) return;
+      const svg = orig.querySelector(":scope > svg");
+      if (!svg) return;
+      try {
+        const cs = window.getComputedStyle(orig);
+        const display = cs.display || "";
+        if (
+          display.includes("flex") &&
+          (cs.justifyContent === "center" || cs.alignItems === "center")
+        ) {
+          const existing = clone.getAttribute("data-fpr-typo");
+          const centered =
+            "display: flex; justify-content: center; align-items: center; margin: 1.35em 0;";
+          clone.setAttribute(
+            "data-fpr-typo",
+            existing ? `${existing}; ${centered}` : centered
+          );
+        }
+      } catch (_) {
+        // Ignore unmeasurable wrappers
+      }
+    });
+  }
+
+  function preserveDecorativeRules(origRoot, cloneRoot) {
+    const replacements = [];
+    walkPairedElements(origRoot, cloneRoot, (orig, clone) => {
+      if (!isDecorativeRuleElement(orig)) return;
+      const cs = window.getComputedStyle(orig);
+      replacements.push({
+        clone,
+        color: ruleColorFromStyle(cs),
+        marginTop: cs.marginTop,
+        marginBottom: cs.marginBottom
+      });
+    });
+
+    for (const item of replacements) {
+      if (!item.clone.parentNode) continue;
+      const hr = document.createElement("hr");
+      hr.className = "fpr-rule";
+      hr.setAttribute(
+        "style",
+        `border: 0; border-top: 1px solid ${item.color}; margin: ${item.marginTop || "1.5em"} 0 ${item.marginBottom || "1.5em"} 0;`
+      );
+      item.clone.replaceWith(hr);
+    }
+  }
+
+  function isDropCapParagraph(orig) {
+    if (!orig || orig.tagName.toLowerCase() !== "p") return false;
+    try {
+      const base = window.getComputedStyle(orig);
+      const fl = window.getComputedStyle(orig, "::first-letter");
+      const baseSize = parseFloat(base.fontSize) || 16;
+      const flSize = parseFloat(fl.fontSize) || baseSize;
+      const initialLetter = (
+        fl.getPropertyValue("initial-letter") ||
+        fl.initialLetter ||
+        ""
+      )
+        .trim()
+        .toLowerCase();
+      if (initialLetter && initialLetter !== "normal" && initialLetter !== "none") {
+        return true;
+      }
+      if (flSize >= baseSize * 1.8) return true;
+      if (fl.float === "left" && flSize >= baseSize * 1.5) return true;
+    } catch (_) {
+      // Ignore unmeasurable nodes
+    }
+    return false;
+  }
+
+  function captureDropCaps(origRoot, cloneRoot) {
+    capturedDropCapCss = [];
+    let index = 0;
+    walkPairedElements(origRoot, cloneRoot, (orig, clone) => {
+      if (!isDropCapParagraph(orig)) return;
+      const fl = window.getComputedStyle(orig, "::first-letter");
+      const className = `fpr-dropcap-${index++}`;
+      clone.classList.add("fpr-dropcap", className);
+
+      const decls = [];
+      const initialLetter = fl.getPropertyValue("initial-letter");
+      const webkitInitial = fl.getPropertyValue("-webkit-initial-letter");
+      if (initialLetter && initialLetter !== "normal") {
+        decls.push(`initial-letter: ${initialLetter}`);
+      }
+      if (webkitInitial && webkitInitial !== "normal") {
+        decls.push(`-webkit-initial-letter: ${webkitInitial}`);
+      }
+      if (fl.fontSize) decls.push(`font-size: ${fl.fontSize}`);
+      if (fl.fontWeight) decls.push(`font-weight: ${fl.fontWeight}`);
+      if (fl.fontFamily) decls.push(`font-family: ${fl.fontFamily}`);
+      if (fl.lineHeight && fl.lineHeight !== "normal") {
+        decls.push(`line-height: ${fl.lineHeight}`);
+      }
+      if (fl.float && fl.float !== "none") decls.push(`float: ${fl.float}`);
+      if (fl.paddingRight && fl.paddingRight !== "0px") {
+        decls.push(`padding-right: ${fl.paddingRight}`);
+      }
+      if (fl.marginRight && fl.marginRight !== "0px") {
+        decls.push(`margin-right: ${fl.marginRight}`);
+      }
+      if (fl.color) decls.push(`color: ${fl.color}`);
+      capturedDropCapCss.push(
+        `.fpr-content .${className}::first-letter { ${decls.join("; ")}; }`
+      );
+    });
+  }
+
+  function snapshotQuoteStyles(origRoot, cloneRoot) {
+    walkPairedElements(origRoot, cloneRoot, (orig, clone) => {
+      const tag = orig.tagName.toLowerCase();
+      if (tag !== "blockquote" && tag !== "figure") return;
+      if (tag === "figure" && !orig.querySelector("blockquote")) return;
+      try {
+        const cs = window.getComputedStyle(orig);
+        const decls = [];
+        if (cs.borderLeftWidth && parseFloat(cs.borderLeftWidth) > 0) {
+          decls.push(
+            `border-left: ${cs.borderLeftWidth} ${cs.borderLeftStyle} ${cs.borderLeftColor}`
+          );
+        } else {
+          decls.push("border-left: 0");
+        }
+        if (!isTransparentColor(cs.backgroundColor)) {
+          decls.push(`background: ${cs.backgroundColor}`);
+        } else {
+          decls.push("background: transparent");
+        }
+        decls.push(`padding: ${cs.paddingTop} ${cs.paddingRight} ${cs.paddingBottom} ${cs.paddingLeft}`);
+        decls.push(`margin: ${cs.marginTop} ${cs.marginRight} ${cs.marginBottom} ${cs.marginLeft}`);
+        if (cs.fontStyle && cs.fontStyle !== "normal") {
+          decls.push(`font-style: ${cs.fontStyle}`);
+        }
+        if (cs.borderRadius && cs.borderRadius !== "0px") {
+          decls.push(`border-radius: ${cs.borderRadius}`);
+        } else {
+          decls.push("border-radius: 0");
+        }
+        clone.setAttribute("data-fpr-quote", decls.join("; "));
+      } catch (_) {
+        // Ignore unmeasurable quotes
+      }
+    });
+  }
 
   function snapshotElementTypography(origRoot, cloneRoot, baseTypo) {
     const baseSizePx = parseFloat(baseTypo.fontSize) || 16;
@@ -474,8 +749,33 @@
           ) {
             decls.push(`letter-spacing: ${cs.letterSpacing}`);
           }
-          if (cs.textAlign === "center" && (isHeading || tag === "figcaption")) {
-            decls.push("text-align: center");
+          if (
+            cs.textAlign &&
+            cs.textAlign !== "start" &&
+            cs.textAlign !== "left" &&
+            (isHeading ||
+              tag === "figcaption" ||
+              tag === "p" ||
+              tag === "div" ||
+              tag === "header" ||
+              tag === "blockquote" ||
+              tag === "cite")
+          ) {
+            decls.push(`text-align: ${cs.textAlign}`);
+          }
+
+          // Keep distinctive colors such as kickers, captions, and bylines
+          if (cs.color && tag !== "a") {
+            try {
+              const parentColor = origNode.parentElement
+                ? window.getComputedStyle(origNode.parentElement).color
+                : baseTypo.textColor;
+              if (cs.color !== parentColor) {
+                decls.push(`color: ${cs.color}`);
+              }
+            } catch (_) {
+              // Ignore parent color lookup failures
+            }
           }
 
           if (decls.length > 0) {
@@ -630,10 +930,12 @@
       }
     });
 
-    // 4. Remove ad/clutter elements by id/class/role heuristics
+    // 4. Remove ad/clutter elements by id/class/role heuristics.
+    // The clone is detached, so isConnected is always false; skip nodes that
+    // were already removed with an ancestor instead.
     const allElements = Array.from(clone.querySelectorAll("*"));
     for (const el of allElements) {
-      if (!el.isConnected) continue;
+      if (!clone.contains(el)) continue;
       if (isLikelyAdOrClutter(el)) {
         el.remove();
       }
@@ -658,17 +960,23 @@
       }
 
       // Remove fixed dimensions on media/containers so content fills the page,
-      // while restoring any captured typographic styles (font, size, bold, italic, etc.)
-      if (tag !== "svg" && tag !== "path") {
+      // while restoring any captured typographic styles (font, size, bold, italic, etc.).
+      // Keep SVG geometry intact: clipPath <rect> width/height and other SVG
+      // presentation attributes are required for icons and decorative dividers.
+      const inSvg = tag === "svg" || Boolean(el.closest("svg"));
+      if (!inSvg) {
         const preservedTypo = el.getAttribute("data-fpr-typo");
+        const preservedQuote = el.getAttribute("data-fpr-quote");
         el.removeAttribute("style");
         el.removeAttribute("width");
         el.removeAttribute("height");
         el.removeAttribute("align");
-        if (preservedTypo) {
-          el.setAttribute("style", preservedTypo);
-          el.removeAttribute("data-fpr-typo");
+        const restored = [preservedTypo, preservedQuote].filter(Boolean).join("; ");
+        if (restored) {
+          el.setAttribute("style", restored);
         }
+        el.removeAttribute("data-fpr-typo");
+        el.removeAttribute("data-fpr-quote");
       }
 
       // Remove event handlers
@@ -746,6 +1054,10 @@
 
     const rawClone = articleEl.cloneNode(true);
     snapshotElementTypography(articleEl, rawClone, typo);
+    snapshotQuoteStyles(articleEl, rawClone);
+    captureDropCaps(articleEl, rawClone);
+    preserveCenteredIconWrappers(articleEl, rawClone);
+    preserveDecorativeRules(articleEl, rawClone);
     const clonedArticle = cleanClonedContent(rawClone);
 
     // Hide underlying page scrollbars on screen, and swap to clean multi-page
@@ -1022,6 +1334,25 @@
         border-left: 4px solid ${borderColor};
         background: ${subtleBg};
         border-radius: 0 6px 6px 0;
+      }
+
+      .fpr-content hr.fpr-rule {
+        border: 0;
+        border-top: 1px solid ${borderColor};
+        margin: 1.75em 0;
+      }
+
+      .fpr-content svg {
+        display: inline-block;
+        max-width: 100%;
+        height: auto;
+        overflow: visible;
+      }
+
+      .fpr-content .divider svg,
+      .fpr-content p + svg {
+        display: block;
+        margin: 1.35em auto;
       }
 
       .fpr-content blockquote p:last-child {
@@ -1409,6 +1740,10 @@
         viewport.removeEventListener("mouseup", updatePrintSelectionState);
         viewport.removeEventListener("keyup", updatePrintSelectionState);
       };
+    }
+
+    if (capturedDropCapCss.length > 0) {
+      style.textContent += "\n" + capturedDropCapCss.join("\n");
     }
 
     shadow.append(style, viewport);

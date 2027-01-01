@@ -1,10 +1,10 @@
 # FullPage Reader — Chrome Extension
 
 A lightweight Manifest V3 Chrome Extension (compatible with Chromium browsers like Brave, Edge, and Arc) that turns any article into a clean, **full-page** reader view while:
-- **Preserving the website's typography** (font family, font size, line height, heading fonts/sizes, link color, and light/dark palette — including custom `@font-face` web fonts loaded by the site)
+- **Preserving the website's typography** (font family, font size, line height, heading fonts/sizes, link color, alignment, drop caps, and light/dark palette — including custom `@font-face` web fonts loaded by the site)
 - **Expanding the layout to fill the page** (defaulting to a printable 8.5" Letter layout with a `Full Window` toggle and `Print` button in the floating toolbar)
-- **Keeping images & captions** (including recovering lazy-loaded `data-src` / `<noscript>` images while filtering out tracking pixels)
-- **Removing ads & clutter** (ad slots, ad iframes, sidebars, newsletter popups, share bars, and related-post widgets)
+- **Keeping the article header and every content image** (hero photos, captions, photo credits, kickers, subtitles, bylines, dates, decorative SVG dividers, and CSS-drawn rules, while recovering lazy-loaded `data-src` / `<noscript>` images and filtering out tracking pixels)
+- **Removing ads & clutter** (ad slots, sponsor blocks, ad iframes, sidebars, newsletter/subscribe prompts, share bars, “read on” download widgets, and next/previous related-post pagination)
 
 ---
 
